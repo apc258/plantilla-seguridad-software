@@ -15,3 +15,8 @@ entregas/
 Thumbs.db
 .idea/
 .vscode/
+# Proteccion de credenciales
+.env
+.env.*
+!.env.example
+

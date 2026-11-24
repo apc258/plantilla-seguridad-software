@@ -3,3 +3,13 @@ entregas
 **/node_modules
 **/dist
 **/__pycache__
+# Proteccion de credenciales
+.env
+.env.*
+!.env.example
+
+# Excluir archivos innecesarios
+.git
+node_modules/
+_pycache_/
+*.pyc
