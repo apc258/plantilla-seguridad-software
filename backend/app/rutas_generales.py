@@ -32,7 +32,8 @@ def directorio():
     termino = request.args.get("q", "")
     resultados = consultar(
         "SELECT id, nombre, rol FROM cuentas "
-        f"WHERE estado = 'activo' AND nombre LIKE '%{termino}%' ORDER BY nombre"
+        "WHERE estado = 'activo' AND nombre LIKE %s ORDER BY nombre",
+        (f"%{termino}%",),
     )
     return jsonify(resultados=resultados)
 
@@ -41,7 +42,11 @@ def directorio():
 @bp.get("/cuentas/<int:id_cuenta>")
 @login_requerido
 def ver_cuenta(id_cuenta):
-    cuenta = consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True)
+    if id_cuenta != session.get("id_cuenta"):
+        abort(403)
+    cuenta = consultar(
+        "SELECT id, nombre, email, rol, estado FROM cuentas WHERE id = %s", (id_cuenta,), uno=True
+    )
     if not cuenta:
         abort(404)
     return jsonify(cuenta=cuenta)
@@ -50,15 +55,21 @@ def ver_cuenta(id_cuenta):
 @bp.put("/cuentas/<int:id_cuenta>")
 @login_requerido
 def actualizar_cuenta(id_cuenta):
+    # Un perfil solo puede cambiar su propio nombre; nunca rol, estado o saldo.
+    if id_cuenta != session.get("id_cuenta"):
+        abort(403)
     datos = request.get_json(silent=True) or {}
-    if not datos:
-        abort(400, description="No hay datos para actualizar.")
-    asignaciones = ", ".join(f"{campo} = %s" for campo in datos)
-    ejecutar(f"UPDATE cuentas SET {asignaciones} WHERE id = %s", (*datos.values(), id_cuenta))
+    if set(datos) != {"nombre"}:
+        abort(400, description="Solo se permite modificar el nombre del perfil.")
+    nombre = datos["nombre"]
+    if not isinstance(nombre, str) or not nombre.strip() or len(nombre.strip()) > 120:
+        abort(400, description="Nombre inválido.")
+    ejecutar("UPDATE cuentas SET nombre = %s WHERE id = %s", (nombre.strip(), id_cuenta))
     confirmar()
-    if id_cuenta == session.get("id_cuenta") and "nombre" in datos:
-        session["nombre"] = datos["nombre"]
-    return jsonify(cuenta=consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True))
+    session["nombre"] = nombre.strip()
+    return jsonify(cuenta=consultar(
+        "SELECT id, nombre, email, rol, estado FROM cuentas WHERE id = %s", (id_cuenta,), uno=True
+    ))
 
 
 # ---------------------------------------------------------------- API externa

@@ -58,7 +58,7 @@ async function registrar() {
         </select>
       </div>
       <div v-if="mensaje" class="alert alert-success py-2">{{ mensaje }}</div>
-      <div v-if="error" class="alert alert-danger py-2" v-html="error"></div>
+      <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
       <button class="btn btn-dark">Registrarse</button>
     </form>
   </div>

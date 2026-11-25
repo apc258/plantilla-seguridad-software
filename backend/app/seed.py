@@ -7,7 +7,7 @@ existe, no la modifica.
 Agregue al final de main() los datos semilla de sus propios módulos
 (saldos iniciales, agentes del catálogo, métricas de ejemplo...).
 """
-import hashlib
+from werkzeug.security import generate_password_hash
 import os
 import sys
 import time
@@ -33,7 +33,7 @@ def crear_cuenta(cursor, nombre: str, email: str, password: str, rol: str) -> bo
         return False
     cursor.execute(
         "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, 'activo')",
-        (nombre, email.lower(), hashlib.md5(password.encode()).hexdigest(), rol),
+        (nombre, email.lower(), generate_password_hash(password, method="scrypt"), rol),
     )
     return True
 
