@@ -17,7 +17,9 @@ async function ingresar() {
       cuerpo: { email: email.value, password: password.value },
     });
     sesion.iniciar(datos.usuario);
-    router.push({ name: "panel" });
+  router.push(datos.usuario.rol === "admin"
+  ? { name: "admin" }
+  : { name: "panel" });
   } catch (e) {
     error.value = e.message;
   }

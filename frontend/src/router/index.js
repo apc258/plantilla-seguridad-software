@@ -23,7 +23,9 @@ const router = createRouter({
 router.beforeEach((destino) => {
   if (!destino.meta.requiereSesion) return true;
   if (!sesion.activa()) return { name: "ingresar" };
-  if (destino.meta.roles && !destino.meta.roles.includes(sesion.usuario.rol)) return { name: "inicio" };
+ if (destino.meta.roles && !destino.meta.roles.includes(sesion.usuario.rol)) {
+  return { name: "panel" };
+}
   return true;
 });
 
