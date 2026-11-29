@@ -1,39 +1,186 @@
+
 # Ficha de entrega
 
-> Diligencie esta ficha antes de generar el ZIP con `scripts/empaquetar.py`.
+> Diligencie esta ficha antes de generar el ZIP con scripts/empaquetar.py.
 > El grupo auditor la usará para levantar y probar su aplicación.
 
 ## Datos del grupo
 
-- **Grupo:** <!-- p. ej. grupo03 -->
-- **Integrantes:** <!-- Hermes Alexander Patichoy Calpa -->
-- **Caso:** <!-- healthsync | marketplace -->
-- **Versión entregada:** <!-- commit o etiqueta, si usan git -->
-- **Fecha:** <!-- AAAA-MM-DD -->
+- **Grupo:** Pendiente de diligenciar.
+- **Integrantes:** Pendiente de completar.
+- **Caso:** marketplace.
+- **Proyecto:** AI Agent Marketplace.
+- **Versión entregada:** Rama Luis.
+- **Fecha:** 2026-11-29.
 
 ## Cómo levantar la aplicación
 
-Por defecto basta con seguir `GUIA_AUDITOR.md`. Indique aquí cualquier paso adicional, o escriba "Ninguno".
+Seguir las instrucciones establecidas en GUIA_AUDITOR.md.
+
+Desde la raíz del proyecto ejecutar:
+
+    docker compose up -d --build
+
+Verificar el estado de los servicios:
+
+    docker compose ps -a
+
+Servicios de acceso:
+
+- Marketplace: http://localhost:8088
+- Mailpit: http://localhost:8025
+
+La inicialización de una base de datos nueva utiliza los scripts:
+
+- database/init/01-esquema-base.sql
+- database/init/02-claves-api.sql
+- database/init/03-referidos-creditos.sql
+
+Para bases de datos existentes, revisar y aplicar las migraciones pendientes sin eliminar los volúmenes ni perder información.
 
 ## Cuentas de prueba
 
-Todas usan la contraseña `SEED_PASSWORD` del `.env`, salvo el administrador, que usa `ADMIN_PASSWORD`. Incluya al menos dos cuentas por rol.
+Las credenciales de las cuentas semilla se configuran mediante las variables SEED_PASSWORD y ADMIN_PASSWORD del archivo .env.
 
-| Rol | Correo | Datos semilla asociados |
+Las cuentas registradas manualmente utilizan la contraseña definida durante su registro.
+
+| Rol | Correo | Datos asociados |
 |---|---|---|
-| admin | (valor de `ADMIN_EMAIL`) | |
-| | | |
-| | | |
+| admin | Valor de ADMIN_EMAIL | Administración de cuentas |
+| desarrollador | desarrollador.prueba01@example.test | Referidor principal |
+| desarrollador | desarrollador.prueba02@example.test | Cuenta de prueba |
+| desarrollador | dev3-referidos@marketplace.test | Referido aprobado manualmente |
+| desarrollador | robot.prueba01@marketplace.test | Referido aprobado automáticamente |
+| empresa | Pendiente de confirmar | Cuenta de prueba |
+| empresa | Pendiente de confirmar | Cuenta de prueba |
+
+No se incluyen contraseñas, tokens internos ni claves API secretas en esta documentación.
 
 ## Estado de los módulos
 
-| Módulo | Estado (completo / parcial / no implementado) | Observaciones |
+| Módulo o componente | Estado | Observaciones |
 |---|---|---|
-| Marketplace - Registro y autenticación | completo | Registro, inicio de sesión y gestión de cuentas. |
-| API Keys | completo | Generación, almacenamiento seguro y validación de claves. |
-| Referidos y créditos | completo | Código de invitación, aprobación administrativa, bonificación única de 5 USD, saldo e historial. Prueba manual de integración y 6 pruebas unitarias satisfactorias. |
-| Administración | completo | Consulta de solicitudes y aprobación o rechazo de cuentas. |
+| Módulo 1 - Registro y autenticación | completo | Registro, inicio de sesión, gestión de cuentas y validación de roles. |
+| API Keys | completo | Generación, almacenamiento mediante hash y validación de claves. |
+| Referidos y créditos | completo | Código de invitación, bonificación única de 5 USD, saldo e historial. |
+| Administración | completo | Consulta, aprobación y rechazo de solicitudes. |
+| Robot C++ | completo | Consulta periódica y aprobación automática de perfiles que cumplen los criterios básicos. |
+| Notificaciones | completo | Confirmación de registro y aprobación mediante Mailpit. |
+| Seguridad del robot | completo | Autenticación interna, comparación segura del token y fortalecimiento del ejecutable. |
+| Módulo 2 | no implementado | Pendiente de abordar. |
+| Módulo 3 | no implementado | Pendiente de abordar. |
+| Módulo 4 | no implementado | Pendiente de abordar. |
+| Módulo 5 | no implementado | Pendiente de abordar. |
+
+## Módulo 1 - Implementación técnica
+
+### Registro y autenticación
+
+- Registro de desarrolladores y empresas.
+- Validación de cuentas y roles.
+- Almacenamiento de contraseñas mediante scrypt.
+- Migración de hashes heredados al iniciar sesión.
+- Control de acceso según el estado de la cuenta.
+
+### Gestión de API Keys
+
+- Generación de claves mediante mecanismos aleatorios.
+- Almacenamiento mediante hash.
+- Visualización de la clave al momento de su generación.
+- Reemplazo de claves anteriores.
+- Notificación por correo sin incluir la clave secreta en el flujo actualizado.
+
+### Programa de referidos
+
+- Generación de códigos personales de invitación.
+- Validación del código de referido.
+- Asociación entre el referidor y la cuenta invitada.
+- Bonificación de 5 USD por cada referido aprobado.
+- Prevención de bonificaciones duplicadas.
+- Consulta del saldo y del historial de movimientos.
+
+### Robot de aprobación automática
+
+Robot desarrollado en C++17 e integrado con el backend Flask mediante libcurl.
+
+- Ejecución periódica cada 60 segundos en el entorno probado.
+- Consulta de cuentas pendientes.
+- Validación de criterios básicos del perfil.
+- Aprobación automática de cuentas elegibles.
+- Acreditación de bonificaciones.
+- Notificación mediante Mailpit.
+- Registro de resultados de ejecución.
+- Prevención de aprobaciones repetidas.
+
+### Controles de seguridad
+
+- Autenticación mediante X-Internal-Token.
+- Comparación del token mediante hmac.compare_digest.
+- Consultas SQL parametrizadas.
+- Bloqueo de registros mediante SELECT FOR UPDATE.
+- Confirmación y reversión de transacciones.
+- Identificador único para cada bonificación.
+- Stack Protector.
+- Position Independent Executable (PIE).
+- RELRO completo.
+- Pila no ejecutable.
+- Fortify Source configurado en el Makefile.
+- Advertencias del compilador habilitadas.
+
+## Resultados de las pruebas
+
+| Prueba | Resultado |
+|---|---|
+| Registro de desarrollador | Satisfactorio |
+| Aprobación manual | Satisfactorio |
+| Aprobación automática mediante robot | Satisfactorio |
+| Bonificación por aprobación manual | 5 USD |
+| Bonificación por aprobación automática | 5 USD |
+| Saldo acumulado | 10 USD |
+| Usuarios referidos activos | 2 |
+| Movimientos de crédito | 2 |
+| Consistencia entre MySQL y frontend | Satisfactorio |
+| Persistencia del saldo tras reiniciar el robot | Satisfactorio |
+| Notificación automática en Mailpit | Satisfactorio |
+| Solicitud interna sin token | HTTP 401 |
+| Solicitud interna con token incorrecto | HTTP 401 |
+| Solicitud de aprobación repetida | HTTP 409 |
+| Pruebas unitarias de API Keys | 2 de 2 satisfactorias |
+| Pruebas unitarias de referidos | 6 de 6 satisfactorias |
+| Verificaciones adicionales de autorización | 3 de 3 satisfactorias |
+
+Total: 8 pruebas unitarias y 3 verificaciones adicionales de seguridad superadas.
+
+## Reproducción de pruebas unitarias
+
+Ejecutar desde la raíz del proyecto:
+
+    docker compose exec -T backend python -m unittest discover -s tests -v
+
+## Verificación del robot
+
+    docker compose logs --tail=20 worker
+
+## Verificación de las protecciones del ejecutable
+
+    docker compose exec -T worker readelf -h /src/robot
+    docker compose exec -T worker readelf -lW /src/robot
+    docker compose exec -T worker readelf -d /src/robot
+    docker compose exec -T worker readelf -sW /src/robot
 
 ## Limitaciones conocidas
 
-<!-- Lo que saben que no funciona o que quedó pendiente. -->
+- La aplicación se ejecuta en un entorno académico local.
+- Mailpit se utiliza como servidor de correo de pruebas.
+- Las bonificaciones corresponden a créditos internos simulados.
+- La aprobación automática verifica criterios básicos del perfil, no la identidad real del usuario.
+- Se deben confirmar las cuentas de prueba de empresa y el segundo administrador.
+- Se deben revocar las claves antiguas que hayan sido expuestas en correos de pruebas.
+- Está pendiente contrastar el alcance completo del Módulo 1 con el enunciado original.
+- Los módulos restantes se incorporarán progresivamente.
+
+## Control de versiones
+
+Los cambios se desarrollan en la rama Luis, conservando la rama main como referencia del proyecto.
+
+Cada módulo contará con su respectivo respaldo en GitHub, evidencias de funcionamiento y documentación técnica.
