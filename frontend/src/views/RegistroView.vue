@@ -3,17 +3,21 @@ import { computed, onMounted, ref } from "vue";
 import { api } from "@/api";
 
 const roles = ref({});
-const formulario = ref({ nombre: "", email: "", password: "", rol: "" });
+const formulario = ref({
+  nombre: "",
+  email: "",
+  password: "",
+  rol: "",
+  codigo_referido: "",
+});
 const mensaje = ref("");
 const error = ref("");
-
 // Solo se muestran en el formulario los roles de registro público.
 const rolesPublicos = computed(() =>
   Object.entries(roles.value)
     .filter(([, datos]) => datos.registro_publico)
     .map(([clave, datos]) => ({ clave, etiqueta: datos.etiqueta })),
 );
-
 onMounted(async () => {
   try {
     roles.value = (await api("/config")).roles;
@@ -22,7 +26,6 @@ onMounted(async () => {
     error.value = e.message;
   }
 });
-
 async function registrar() {
   mensaje.value = "";
   error.value = "";
@@ -34,32 +37,88 @@ async function registrar() {
   }
 }
 </script>
-
 <template>
   <div class="col-md-6">
     <h1 class="h3 mb-3">Registro</h1>
+
     <form @submit.prevent="registrar">
+
       <div class="mb-3">
         <label class="form-label" for="nombre">Nombre</label>
-        <input id="nombre" v-model="formulario.nombre" class="form-control" />
+        <input
+          id="nombre"
+          v-model="formulario.nombre"
+          class="form-control"
+        />
       </div>
+
       <div class="mb-3">
         <label class="form-label" for="email">Correo</label>
-        <input id="email" v-model="formulario.email" type="email" class="form-control" autocomplete="email" />
+        <input
+          id="email"
+          v-model="formulario.email"
+          type="email"
+          class="form-control"
+          autocomplete="email"
+        />
       </div>
+
       <div class="mb-3">
         <label class="form-label" for="password">Contraseña</label>
-        <input id="password" v-model="formulario.password" type="password" class="form-control" autocomplete="new-password" />
+        <input
+          id="password"
+          v-model="formulario.password"
+          type="password"
+          class="form-control"
+          autocomplete="new-password"
+        />
       </div>
+
+      <!-- Codigo de referido -->
+      <div class="mb-3">
+        <label class="form-label" for="codigo_referido">
+          Código de referido (opcional)
+        </label>
+        <input
+          id="codigo_referido"
+          v-model.trim="formulario.codigo_referido"
+          type="text"
+          class="form-control"
+          maxlength="64"
+          placeholder="Código de invitación"
+        />
+      </div>
+
+      <!-- Tipo de cuenta -->
       <div class="mb-3">
         <label class="form-label" for="rol">Tipo de cuenta</label>
-        <select id="rol" v-model="formulario.rol" class="form-select">
-          <option v-for="rol in rolesPublicos" :key="rol.clave" :value="rol.clave">{{ rol.etiqueta }}</option>
+        <select
+          id="rol"
+          v-model="formulario.rol"
+          class="form-select"
+        >
+          <option
+            v-for="rol in rolesPublicos"
+            :key="rol.clave"
+            :value="rol.clave"
+          >
+            {{ rol.etiqueta }}
+          </option>
         </select>
       </div>
-      <div v-if="mensaje" class="alert alert-success py-2">{{ mensaje }}</div>
-      <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
-      <button class="btn btn-dark">Registrarse</button>
+
+      <div v-if="mensaje" class="alert alert-success py-2">
+        {{ mensaje }}
+      </div>
+
+      <div v-if="error" class="alert alert-danger py-2">
+        {{ error }}
+      </div>
+
+      <button class="btn btn-dark" type="submit">
+        Registrarse
+      </button>
+
     </form>
   </div>
 </template>

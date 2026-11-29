@@ -29,7 +29,10 @@ Todas usan la contraseña `SEED_PASSWORD` del `.env`, salvo el administrador, qu
 
 | Módulo | Estado (completo / parcial / no implementado) | Observaciones |
 |---|---|---|
-| | | |
+| Marketplace - Registro y autenticación | completo | Registro, inicio de sesión y gestión de cuentas. |
+| API Keys | completo | Generación, almacenamiento seguro y validación de claves. |
+| Referidos y créditos | completo | Código de invitación, aprobación administrativa, bonificación única de 5 USD, saldo e historial. Prueba manual de integración y 6 pruebas unitarias satisfactorias. |
+| Administración | completo | Consulta de solicitudes y aprobación o rechazo de cuentas. |
 
 ## Limitaciones conocidas
 

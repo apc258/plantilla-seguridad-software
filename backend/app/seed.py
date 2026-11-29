@@ -46,6 +46,7 @@ def main() -> int:
     cursor = conn.cursor()
     try:
         creadas = 0
+         # Primer administrador
         creadas += crear_cuenta(
             cursor,
             "Administrador",
@@ -53,9 +54,31 @@ def main() -> int:
             os.environ.get("ADMIN_PASSWORD", "admin123"),
             "admin",
         )
-        for cuenta in caso.get("cuentas_prueba", []):
-            creadas += crear_cuenta(cursor, cuenta["nombre"], cuenta["email"], seed_password, cuenta["rol"])
+        # Segundo administrador
+        admin2_email = os.environ.get("ADMIN2_EMAIL", "").strip().lower()
+        admin2_password = os.environ.get("ADMIN2_PASSWORD", "")
 
+        if bool(admin2_email) != bool(admin2_password):
+            raise ValueError(
+                "Debe configurar ADMIN2_EMAIL y ADMIN2_PASSWORD juntos."
+            )
+        if admin2_email:
+            creadas += crear_cuenta(
+                cursor,
+                "Administrador Dos",
+                admin2_email,
+                admin2_password,
+                "admin",
+            )
+        # Cuentas de prueba del caso
+        for cuenta in caso.get("cuentas_prueba", []):
+            creadas += crear_cuenta(
+                cursor,
+                cuenta["nombre"],
+                cuenta["email"],
+                seed_password,
+                cuenta["rol"]
+            )
         # TODO (cada grupo): datos semilla de sus módulos.
 
         conn.commit()

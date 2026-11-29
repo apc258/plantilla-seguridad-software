@@ -1,7 +1,7 @@
 """Rutas de soporte y ejemplos: salud, configuración, directorio, perfil y API externa."""
 from flask import Blueprint, abort, current_app, jsonify, request, session
 
-from . import api_externa
+from . import api_externa, referidos
 from .db import confirmar, consultar, ejecutar
 from .seguridad import login_requerido
 
@@ -71,7 +71,70 @@ def actualizar_cuenta(id_cuenta):
         "SELECT id, nombre, email, rol, estado FROM cuentas WHERE id = %s", (id_cuenta,), uno=True
     ))
 
+# ---------------------------------------------------------
+# REFERIDOS Y CREDITOS DEL USUARIO
+# ---------------------------------------------------------
 
+@bp.get("/referidos")
+@login_requerido
+def mis_referidos():
+    """Devuelve el codigo personal, saldo e historial de referidos."""
+
+    cuenta_id = session["id_cuenta"]
+
+    # Obtener o generar el codigo personal del usuario.
+    codigo = referidos.asegurar_codigo(cuenta_id)
+    confirmar()
+
+    cuenta = consultar(
+        """
+        SELECT saldo
+        FROM cuentas
+        WHERE id = %s
+        """,
+        (cuenta_id,),
+        uno=True,
+    )
+
+    if not cuenta:
+        return jsonify(error="Cuenta inexistente."), 404
+
+    # Usuarios que se registraron usando nuestro codigo.
+    lista_referidos = consultar(
+        """
+        SELECT id, nombre, estado, creado_en
+        FROM cuentas
+        WHERE referido_por = %s
+        ORDER BY creado_en DESC
+        """,
+        (cuenta_id,),
+    )
+
+    # Movimientos de credito recibidos.
+    movimientos = consultar(
+        """
+        SELECT tipo, monto, descripcion, creado_en
+        FROM movimientos_credito
+        WHERE cuenta_id = %s
+        ORDER BY creado_en DESC
+        LIMIT 50
+        """,
+        (cuenta_id,),
+    )
+
+    # Convertir DECIMAL a texto para conservar los centavos.
+    saldo = str(cuenta["saldo"])
+
+    for movimiento in movimientos:
+        movimiento["monto"] = str(movimiento["monto"])
+
+    return jsonify(
+        codigo_referido=codigo,
+        saldo=saldo,
+        total_referidos=len(lista_referidos),
+        referidos=lista_referidos,
+        movimientos=movimientos,
+    )
 # ---------------------------------------------------------------- API externa
 @bp.get("/ejemplo/api-externa")
 @login_requerido
