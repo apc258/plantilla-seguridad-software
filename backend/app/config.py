@@ -1,8 +1,10 @@
 """Carga de configuración desde variables de entorno."""
 import json
 import os
+import re
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 RAIZ_CASOS = Path(__file__).resolve().parents[2] / "casos"
 
@@ -20,25 +22,67 @@ def parametros_db() -> dict:
     return {
         "host": os.environ.get("DB_HOST", "db"),
         "port": int(os.environ.get("DB_PORT", "3306")),
-        "user": os.environ.get("DB_USER", "root"),
-        "password": os.environ.get("MYSQL_ROOT_PASSWORD", "root"),
+        "user": os.environ.get("DB_USER", "marketplace_app"),
+        "password": os.environ.get("DB_PASSWORD", ""),
         "database": os.environ.get("MYSQL_DATABASE", "app"),
         "connection_timeout": 5,
     }
 
 
+def parametros_db_seed() -> dict:
+    """Credenciales de bootstrap, reservadas al proceso seed."""
+    parametros = parametros_db()
+    parametros["user"] = "root"
+    parametros["password"] = os.environ.get("MYSQL_ROOT_PASSWORD", "")
+    if not parametros["password"]:
+        raise RuntimeError("MYSQL_ROOT_PASSWORD es obligatorio para inicializar la base.")
+    return parametros
+
+
 def cargar_configuracion() -> dict:
     caso = cargar_caso()
     url_externa = os.environ.get("EXTERNAL_API_BASE_URL", "").strip() or caso["api_externa"]["url_simulador"]
+    destino_externo = urlsplit(url_externa)
+    es_simulador_local = url_externa.rstrip("/") == caso["api_externa"]["url_simulador"].rstrip("/")
+    if (
+        not destino_externo.hostname
+        or destino_externo.username
+        or destino_externo.password
+        or (destino_externo.scheme != "https" and not es_simulador_local)
+    ):
+        raise RuntimeError(
+            "EXTERNAL_API_BASE_URL debe usar HTTPS; solo se permite HTTP para el simulador local configurado."
+        )
+    secret_key = os.environ.get("SECRET_KEY", "")
+    worker_token = os.environ.get("WORKER_TOKEN", "")
+    for nombre, valor in (("SECRET_KEY", secret_key), ("WORKER_TOKEN", worker_token)):
+        if len(valor) < 32 or re.search(r"(change.?me|replace|example|plantilla|worker-token|secret|password)", valor, re.I):
+            raise RuntimeError(f"{nombre} debe ser un secreto aleatorio de al menos 32 caracteres.")
+    origins = tuple(
+        origen.strip().rstrip("/")
+        for origen in os.environ.get(
+            "CORS_ALLOWED_ORIGINS",
+            "http://127.0.0.1:5173,http://localhost:5173",
+        ).split(",")
+        if origen.strip()
+    )
+    db_user = os.environ.get("DB_USER", "marketplace_app")
+    db_password = os.environ.get("DB_PASSWORD", "")
+    if db_user.lower() in {"root", "admin", "mysql"} or len(db_password) < 32:
+        raise RuntimeError("Configure DB_USER no privilegiado y DB_PASSWORD aleatorio de al menos 32 caracteres.")
     return {
-        "SECRET_KEY": os.environ.get("SECRET_KEY", "plantilla-secreta"),
+        "SECRET_KEY": secret_key,
         "SESSION_COOKIE_NAME": "sesion",
         # El frontend revisa la cookie para saber si hay una sesión abierta.
-        "SESSION_COOKIE_HTTPONLY": False,
-        "PERMANENT_SESSION_LIFETIME": timedelta(days=30),
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SECURE": os.environ.get("SESSION_COOKIE_SECURE", "0").lower() in ("1", "true", "yes"),
+        "SESSION_COOKIE_SAMESITE": "Lax",
+        "PERMANENT_SESSION_LIFETIME": timedelta(hours=12),
+        "MAX_CONTENT_LENGTH": 128 * 1024,
+        "CORS_ALLOWED_ORIGINS": origins,
         "CASO": caso,
         "DB": parametros_db(),
-        "WORKER_TOKEN": os.environ.get("WORKER_TOKEN", "worker-token"),
+        "WORKER_TOKEN": worker_token,
         "SMTP_HOST": os.environ.get("SMTP_HOST", "mailpit"),
         "SMTP_PORT": int(os.environ.get("SMTP_PORT", "1025")),
         "MAIL_FROM": os.environ.get("MAIL_FROM", f"no-responder@{caso['clave']}.test"),

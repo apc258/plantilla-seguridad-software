@@ -7,6 +7,7 @@ const cargando = ref(false);
 const procesando = ref(null);
 const mensaje = ref("");
 const error = ref("");
+const agentes = ref([]);
 
 async function cargar() {
   cargando.value = true;
@@ -40,6 +41,9 @@ async function decidir(id, decision) {
 }
 
 onMounted(cargar);
+async function cargarAgentes() { try { agentes.value = (await api("/admin/agentes")).agentes; } catch (e) { error.value = e.message; } }
+async function decidirAgente(id, decision) { try { await api(`/admin/agentes/${id}/decision`, { metodo: "POST", cuerpo: { decision } }); await cargarAgentes(); } catch (e) { error.value = e.message; } }
+onMounted(cargarAgentes);
 </script>
 
 <template>
@@ -66,6 +70,17 @@ onMounted(cargar);
           </tr>
         </tbody>
       </table>
+    </div>
+  </section>
+  <section class="mt-5">
+    <h2 class="h4">Publicaciones pendientes</h2>
+    <button class="btn btn-outline-secondary btn-sm mb-3" @click="cargarAgentes">Actualizar</button>
+    <p v-if="agentes.length===0" class="text-secondary">No hay agentes pendientes.</p>
+    <div v-for="a in agentes" :key="a.id" class="border rounded p-3 mb-2">
+      <strong>{{ a.nombre }}</strong> · {{ a.desarrollador }} · ${{ a.precio }} USD · {{ a.categoria }}
+      <p class="mb-2">{{ a.descripcion }}</p>
+      <button class="btn btn-success btn-sm me-2" @click="decidirAgente(a.id,'aprobar')">Aprobar</button>
+      <button class="btn btn-outline-danger btn-sm" @click="decidirAgente(a.id,'rechazar')">Rechazar</button>
     </div>
   </section>
 </template>

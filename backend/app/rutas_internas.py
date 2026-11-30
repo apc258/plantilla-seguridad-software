@@ -6,8 +6,8 @@ import re
 
 from flask import Blueprint, Response, abort, current_app, jsonify, request
 
-from . import correo, referidos
-from .db import confirmar, conexion, consultar, ejecutar
+from . import claves_api, correo, referidos, rutas_marketplace
+from .db import confirmar, conexion, consultar, ejecutar, ejecutar_filas
 
 
 bp = Blueprint("interno", __name__, url_prefix="/api/internal")
@@ -112,6 +112,10 @@ def aprobar_automaticamente(id_cuenta):
             (id_cuenta,),
         )
 
+        # Toda aprobacion genera una clave, incluso si la hizo el robot.
+        _clave_visible, hash_clave = claves_api.nueva_clave()
+        claves_api.guardar(id_cuenta, hash_clave)
+
         if cuenta["referido_por"]:
             credito_acreditado = referidos.acreditar_referido(
                 cuenta["referido_por"],
@@ -130,8 +134,8 @@ def aprobar_automaticamente(id_cuenta):
         (
             f"Hola {cuenta['nombre']}. "
             "Tu cuenta fue aprobada automáticamente. "
-            "Ya puedes iniciar sesión y generar "
-            "tu API key desde el panel."
+            "Inicia sesión y genera tu API key desde el panel. "
+            "La clave se muestra una sola vez y no se envia por correo."
         ),
     )
 
@@ -141,3 +145,29 @@ def aprobar_automaticamente(id_cuenta):
         credito_referido=credito_acreditado,
         correo_enviado=correo_enviado,
     ), 200
+
+
+@bp.post("/despachar")
+def despachar_programaciones():
+    """Despacha en forma atomica tareas vencidas o condicionadas por saldo."""
+    tareas = consultar("SELECT id,cuenta_id,agente_id,prompt,tipo,intervalo_segundos FROM programaciones WHERE activa=TRUE AND ((tipo='intervalo' AND proxima_ejecucion<=NOW()) OR (tipo='saldo' AND EXISTS(SELECT 1 FROM cuentas c WHERE c.id=programaciones.cuenta_id AND c.saldo>=programaciones.umbral_saldo)) OR (tipo='saldo' AND proxima_ejecucion IS NULL)) ORDER BY id LIMIT 20")
+    hechas = 0
+    for t in tareas:
+        try:
+            if t["tipo"] == "saldo":
+                afectadas = ejecutar_filas("UPDATE programaciones SET activa=FALSE,proxima_ejecucion=NOW() WHERE id=%s AND activa=TRUE AND proxima_ejecucion IS NULL", (t["id"],))
+            else:
+                afectadas = ejecutar_filas("UPDATE programaciones SET proxima_ejecucion=DATE_ADD(NOW(),INTERVAL %s SECOND) WHERE id=%s AND activa=TRUE AND proxima_ejecucion<=NOW()", (t["intervalo_segundos"], t["id"]))
+            if afectadas == 0:
+                conexion().rollback()
+                continue
+            confirmar()
+            try:
+                rutas_marketplace._invocar(t["cuenta_id"], t["agente_id"], t["prompt"])
+                hechas += 1
+            except Exception:
+                current_app.logger.exception("Fallo despacho de programacion %s", t["id"])
+        except Exception:
+            conexion().rollback()
+            current_app.logger.exception("Fallo al reclamar programacion %s", t["id"])
+    return jsonify(despachadas=hechas, revisadas=len(tareas))

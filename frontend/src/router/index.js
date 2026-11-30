@@ -6,6 +6,7 @@ import RegistroView from "@/views/RegistroView.vue";
 import PanelView from "@/views/PanelView.vue";
 import DirectorioView from "@/views/DirectorioView.vue";
 import AdminView from "@/views/AdminView.vue";
+import MarketplaceView from "@/views/MarketplaceView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,6 +15,7 @@ const router = createRouter({
     { path: "/ingresar", name: "ingresar", component: IngresarView },
     { path: "/registro", name: "registro", component: RegistroView },
     { path: "/directorio", name: "directorio", component: DirectorioView },
+    { path: "/marketplace", name: "marketplace", component: MarketplaceView },
     { path: "/panel", name: "panel", component: PanelView, meta: { requiereSesion: true } },
     { path: "/admin", name: "admin", component: AdminView,
       meta: { requiereSesion: true, roles: ["admin"] } },

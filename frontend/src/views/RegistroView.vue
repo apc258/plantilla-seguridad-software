@@ -70,6 +70,8 @@ async function registrar() {
           v-model="formulario.password"
           type="password"
           class="form-control"
+          minlength="12"
+          maxlength="256"
           autocomplete="new-password"
         />
       </div>

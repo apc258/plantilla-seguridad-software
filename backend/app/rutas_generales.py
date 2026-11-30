@@ -139,13 +139,9 @@ def mis_referidos():
 @bp.get("/ejemplo/api-externa")
 @login_requerido
 def ejemplo_api_externa():
-    """Consulta la API externa del caso. Opcionalmente recibe la URL a consultar."""
+    """Consulta unicamente el simulador configurado para el caso."""
     caso = current_app.config["CASO"]["clave"]
-    direccion = request.args.get("url")
     try:
-        if direccion:
-            respuesta = api_externa.get(direccion)
-            return jsonify(estado=respuesta.status_code, contenido=respuesta.text)
         if caso == "healthsync":
             respuesta = api_externa.get(
                 api_externa.url("dataPoints"),

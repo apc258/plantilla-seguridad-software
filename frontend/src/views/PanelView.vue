@@ -18,9 +18,6 @@ const cargandoReferidos = ref(false);
 const errorReferidos = ref("");
 const mensajeCopiado = ref("");
 
-let urlApiExterna = "";
-let caso = "";
-
 onMounted(async () => {
   try {
     cuenta.value = (await api(`/cuentas/${sesion.usuario.id}`)).cuenta;
@@ -28,14 +25,6 @@ onMounted(async () => {
   } catch (e) {
     error.value = e.message;
     return;
-  }
-
-  try {
-    const config = await api("/config");
-    urlApiExterna = config.api_externa;
-    caso = config.caso;
-  } catch (e) {
-    error.value = e.message;
   }
 
   // Consultar referidos solamente para desarrolladores y empresas.
@@ -147,14 +136,7 @@ async function probarApiExterna() {
   resultado.value = null;
 
   try {
-    const ruta =
-      caso === "marketplace"
-        ? `/ejemplo/api-externa?url=${encodeURIComponent(
-            urlApiExterna + "/models"
-          )}`
-        : "/ejemplo/api-externa";
-
-    resultado.value = await api(ruta);
+    resultado.value = await api("/ejemplo/api-externa");
   } catch (e) {
     error.value = e.message;
   }

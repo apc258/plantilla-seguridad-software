@@ -67,10 +67,10 @@ No se incluyen contraseñas, tokens internos ni claves API secretas en esta docu
 | Robot C++ | completo | Consulta periódica y aprobación automática de perfiles que cumplen los criterios básicos. |
 | Notificaciones | completo | Confirmación de registro y aprobación mediante Mailpit. |
 | Seguridad del robot | completo | Autenticación interna, comparación segura del token y fortalecimiento del ejecutable. |
-| Módulo 2 | no implementado | Pendiente de abordar. |
-| Módulo 3 | no implementado | Pendiente de abordar. |
-| Módulo 4 | no implementado | Pendiente de abordar. |
-| Módulo 5 | no implementado | Pendiente de abordar. |
+| Módulo 2 - Catálogo de agentes | implementado; falta validar en Docker | Publicación por desarrolladores, revisión administrativa y catálogo solo aprobado. |
+| Módulo 3 - Ejecución de agentes | implementado; falta validar en Docker | API key Bearer, OpenRouter simulado, débito, movimiento e historial. |
+| Módulo 4 - Ejecuciones programadas | implementado; falta validar en Docker | Recurrente o por umbral de saldo; worker C++ de despacho cada segundo. |
+| Módulo 5 - Transferencias de crédito | implementado; falta validar en Docker | Transferencia entre cuentas activas con comprobación de saldo y movimientos emparejados. |
 
 ## Módulo 1 - Implementación técnica
 
@@ -176,8 +176,8 @@ Ejecutar desde la raíz del proyecto:
 - La aprobación automática verifica criterios básicos del perfil, no la identidad real del usuario.
 - Se deben confirmar las cuentas de prueba de empresa y el segundo administrador.
 - Se deben revocar las claves antiguas que hayan sido expuestas en correos de pruebas.
-- Está pendiente contrastar el alcance completo del Módulo 1 con el enunciado original.
-- Los módulos restantes se incorporarán progresivamente.
+- Los módulos 2 a 5 se añadieron y requieren ejecución de extremo a extremo con Docker para cerrar la validación de entrega.
+- Consultar `EVIDENCIAS.md` para pasos de verificación y capturas sugeridas.
 
 ## Control de versiones
 

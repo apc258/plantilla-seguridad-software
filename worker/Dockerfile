@@ -5,5 +5,8 @@ RUN apt-get update \
 WORKDIR /src
 COPY Makefile ./
 COPY src ./src
-RUN make
+RUN make \
+    && useradd --system --uid 10003 robot \
+    && chown -R robot:robot /src
+USER 10003:10003
 CMD ["/src/robot"]

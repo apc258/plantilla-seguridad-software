@@ -1,6 +1,8 @@
 """Registro, inicio y cierre de sesión."""
 import hashlib
 import hmac
+import re
+import secrets
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -40,11 +42,11 @@ def registro():
     rol = str(datos.get("rol", "")).strip()
     codigo = str(datos.get("codigo_referido", "")).strip().upper()
 
-    if not nombre or not email or "@" not in email:
-        abort(400, description="Nombre y correo son obligatorios.")
+    if not 2 <= len(nombre) <= 120 or not re.fullmatch(r"[^\s@]{1,64}@[^\s@.]+(?:\.[^\s@.]+)+", email) or len(email) > 254:
+        abort(400, description="Nombre o correo invalido.")
 
-    if len(password) < 6:
-        abort(400, description="La contraseña debe tener al menos 6 caracteres.")
+    if not 12 <= len(password) <= 256:
+        abort(400, description="La contrasena debe tener entre 12 y 256 caracteres.")
 
     if consultar(
         "SELECT id FROM cuentas WHERE email = %s",
@@ -123,6 +125,8 @@ def ingresar():
     datos = _datos()
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
+    if len(email) > 254 or len(password) > 256:
+        return jsonify(error="Correo o contrasena incorrectos."), 401
 
     cuenta = consultar(
         "SELECT id, nombre, email, password_hash, rol, estado FROM cuentas WHERE email = %s",
@@ -137,15 +141,20 @@ def ingresar():
     if not cuenta["password_hash"].startswith(("scrypt:", "pbkdf2:")):
         ejecutar("UPDATE cuentas SET password_hash = %s WHERE id = %s", (hash_password(password), cuenta["id"]))
         confirmar()
+    session.clear()
     session.permanent = True
+    csrf_token = secrets.token_urlsafe(32)
+    session["csrf_token"] = csrf_token
     session["id_cuenta"] = cuenta["id"]
     session["nombre"] = cuenta["nombre"]
     session["email"] = cuenta["email"]
     session["rol"] = cuenta["rol"]
-    return jsonify(usuario={clave: cuenta[clave] for clave in ("id", "nombre", "email", "rol", "estado")})
+    usuario = {clave: cuenta[clave] for clave in ("id", "nombre", "email", "rol", "estado")}
+    usuario["csrf_token"] = csrf_token
+    return jsonify(usuario=usuario)
 
 
-@bp.route("/salir", methods=["GET", "POST"])
+@bp.post("/salir")
 def salir():
     session.clear()
     return jsonify(mensaje="Sesión cerrada.")
@@ -154,7 +163,7 @@ def salir():
 @bp.get("/yo")
 @login_requerido
 def yo():
-    return jsonify(usuario=usuario_actual())
+    return jsonify(usuario=usuario_actual(), csrf_token=session.get("csrf_token"))
 
 
 @bp.post("/api-key")

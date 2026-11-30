@@ -57,7 +57,6 @@ def decidir(id_cuenta):
 
     nuevo_estado = "activo" if decision == "aprobar" else "rechazado"
 
-    clave_visible = None
     credito_acreditado = False
 
     try:
@@ -70,7 +69,7 @@ def decidir(id_cuenta):
         if decision == "aprobar":
 
             # Generar la API key de la cuenta aprobada.
-            clave_visible, hash_clave = claves_api.nueva_clave()
+            _clave_visible, hash_clave = claves_api.nueva_clave()
             claves_api.guardar(id_cuenta, hash_clave)
 
             # Acreditar 5 USD al referidor, si existe.
@@ -96,7 +95,8 @@ def decidir(id_cuenta):
     if decision == "aprobar":
         texto = (
             f"Hola {cuenta['nombre']}. Su cuenta fue aprobada "
-            "y ya puede ingresar."
+            "y ya puede ingresar. Inicia sesion y genera tu API key desde el panel. "
+            "La clave se muestra una sola vez y no se envia por correo."
         )
     else:
         texto = (
@@ -106,13 +106,6 @@ def decidir(id_cuenta):
 
     # Solo para el laboratorio local con Mailpit.
     # En producción, no enviar secretos mediante correo.
-    if clave_visible:
-        texto += (
-            "\n\nAPI key de laboratorio (guardar en lugar seguro): "
-            f"{clave_visible}"
-            "\nEsta clave permite invocar agentes y no debe compartirse."
-        )
-
     correo_enviado = correo.enviar(
         cuenta["email"],
         asunto,

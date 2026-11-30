@@ -3,15 +3,28 @@ from functools import wraps
 
 from flask import abort, session
 
+from .db import consultar
+
 
 def usuario_actual():
     if "id_cuenta" not in session:
         return None
+    cuenta = consultar(
+        "SELECT id,nombre,email,rol,estado FROM cuentas WHERE id=%s",
+        (session["id_cuenta"],),
+        uno=True,
+    )
+    if not cuenta or cuenta["estado"] != "activo":
+        session.clear()
+        return None
+    session["nombre"] = cuenta["nombre"]
+    session["email"] = cuenta["email"]
+    session["rol"] = cuenta["rol"]
     return {
-        "id": session["id_cuenta"],
-        "nombre": session.get("nombre"),
-        "email": session.get("email"),
-        "rol": session.get("rol"),
+        "id": cuenta["id"],
+        "nombre": cuenta["nombre"],
+        "email": cuenta["email"],
+        "rol": cuenta["rol"],
     }
 
 

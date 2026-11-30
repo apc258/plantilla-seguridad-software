@@ -1,11 +1,11 @@
 """Fábrica de la aplicación Flask."""
 import logging
-import traceback
+import hmac
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, session
 from werkzeug.exceptions import HTTPException
 
-from . import db, rutas_admin, rutas_auth, rutas_generales, rutas_internas
+from . import db, rutas_admin, rutas_auth, rutas_generales, rutas_internas, rutas_marketplace
 from .config import cargar_configuracion
 
 
@@ -19,18 +19,40 @@ def create_app() -> Flask:
     app.register_blueprint(rutas_auth.bp)
     app.register_blueprint(rutas_admin.bp)
     app.register_blueprint(rutas_internas.bp)
+    app.register_blueprint(rutas_marketplace.bp)
     app.teardown_appcontext(db.cerrar)
 
     @app.after_request
     def cors(respuesta):
-        # Permite consumir la API desde el servidor de desarrollo de Vite u otros clientes.
+        if request.path.startswith("/api/"):
+            respuesta.headers["Cache-Control"] = "no-store"
         origen = request.headers.get("Origin")
+        origen_limpio = origen.rstrip("/") if origen else None
         if origen:
-            respuesta.headers["Access-Control-Allow-Origin"] = origen
+            respuesta.headers.add("Vary", "Origin")
+        if origen_limpio in app.config["CORS_ALLOWED_ORIGINS"]:
+            respuesta.headers["Access-Control-Allow-Origin"] = origen_limpio
             respuesta.headers["Access-Control-Allow-Credentials"] = "true"
-            respuesta.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            respuesta.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Internal-Token, X-CSRF-Token"
             respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
         return respuesta
+
+    @app.before_request
+    def csrf():
+        if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+            return None
+        if request.endpoint in {"auth.registro", "auth.ingresar", "marketplace.ejecutar_agente"}:
+            return None
+        if request.endpoint and request.endpoint.startswith("interno."):
+            return None
+        esperado = session.get("csrf_token")
+        recibido = request.headers.get("X-CSRF-Token", "")
+        if "id_cuenta" in session and (
+            not esperado
+            or not hmac.compare_digest(esperado.encode("utf-8"), recibido.encode("utf-8"))
+        ):
+            return jsonify(error="Token CSRF inválido o ausente."), 403
+        return None
 
     @app.errorhandler(HTTPException)
     def error_http(error):
@@ -39,6 +61,6 @@ def create_app() -> Flask:
     @app.errorhandler(Exception)
     def error_inesperado(error):
         app.logger.exception("Error no controlado")
-        return jsonify(error=str(error), tipo=type(error).__name__, traza=traceback.format_exc()), 500
+        return jsonify(error="Error interno."), 500
 
     return app

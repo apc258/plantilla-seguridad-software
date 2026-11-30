@@ -9,15 +9,18 @@ services:
     image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_ROOT_PASSWORD_NEW: ${MYSQL_ROOT_PASSWORD_NEW:-}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
+      APP_DB_USER: ${APP_DB_USER:-marketplace_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - db-datos:/var/lib/mysql
       # Los .sql de esta carpeta se ejecutan SOLO al crear el volumen por primera vez.
       - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent || MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD_NEW\" mysqladmin ping -h 127.0.0.1 -u root --silent || MYSQL_PWD=\"$$APP_DB_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u \"$$APP_DB_USER\" --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -28,7 +31,7 @@ services:
     # Servidor de correo de pruebas: captura todos los correos que envía la aplicación.
     image: axllent/mailpit:v1.31.1
     ports:
-      - "8025:8025"
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   mock-api:
@@ -45,6 +48,10 @@ services:
     env_file: .env
     environment:
       DB_HOST: db
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      APP_DB_USER: ${APP_DB_USER:-marketplace_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +64,8 @@ services:
     env_file: .env
     environment:
       DB_HOST: db
+      DB_USER: ${APP_DB_USER:-marketplace_app}
+      DB_PASSWORD: ${APP_DB_PASSWORD}
       SMTP_HOST: mailpit
     depends_on:
       db:
@@ -67,6 +76,12 @@ services:
         condition: service_started
       mock-api:
         condition: service_started
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/salud', timeout=3)"]
       interval: 10s
@@ -85,13 +100,42 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  worker-dispatch:
+    build: ./worker
+    command: ["/src/robot", "dispatch"]
+    environment:
+      BACKEND_URL: http://backend:8000
+      WORKER_TOKEN: ${WORKER_TOKEN}
+      WORKER_INTERVAL_SECONDS: 1
+    depends_on:
+      backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
   web:
     # Sirve la SPA (Vue) y redirige /api al backend.
     build: ./frontend
     ports:
-      - "8088:80"
+      - "127.0.0.1:8088:8080"
+    cap_drop: [ALL]
+    # Nginx inicia como root, ajusta su directorio temporal y luego baja a UID 101.
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       backend:
         condition: service_healthy

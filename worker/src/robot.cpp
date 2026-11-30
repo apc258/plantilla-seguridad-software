@@ -298,9 +298,16 @@ static void ejecutar_ciclo(
     );
 }
 
+static void ejecutar_despacho(const std::string& backend, const std::string& token) {
+    long codigo = 0;
+    solicitar(backend + "/api/internal/despachar", token, true, &codigo);
+    if (codigo == 200) registrar("[robot] Ciclo de despacho completado.");
+    else registrar("[robot] Error en despacho. HTTP " + std::to_string(codigo));
+}
+
 
 // Punto de entrada del robot.
-int main() {
+int main(int argc, char** argv) {
 
     std::signal(SIGTERM, manejar_senal);
     std::signal(SIGINT, manejar_senal);
@@ -355,6 +362,7 @@ int main() {
         return 1;
     }
 
+    const bool solo_despacho = argc > 1 && std::string(argv[1]) == "dispatch";
     registrar(
         "[robot] Iniciado. Intervalo: "
         + std::to_string(intervalo)
@@ -367,10 +375,8 @@ int main() {
         auto inicio =
             std::chrono::steady_clock::now();
 
-        ejecutar_ciclo(
-            url_backend,
-            token_worker
-        );
+        if (solo_despacho) ejecutar_despacho(url_backend, token_worker);
+        else ejecutar_ciclo(url_backend, token_worker);
 
         auto siguiente =
             inicio + std::chrono::seconds(intervalo);

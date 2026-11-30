@@ -29,6 +29,7 @@ async function salir() {
         <li class="nav-item">
           <RouterLink class="nav-link" to="/directorio">Directorio</RouterLink>
         </li>
+        <li class="nav-item"><RouterLink class="nav-link" to="/marketplace">Agentes</RouterLink></li>
         <li class="nav-item" v-if="sesion.usuario">
           <RouterLink class="nav-link" to="/panel">Panel</RouterLink>
         </li>

@@ -16,6 +16,12 @@ export async function api(ruta, { metodo = "GET", cuerpo } = {}) {
   if (metodo !== "GET") {
     opciones.headers["Content-Type"] = "application/json";
     opciones.body = JSON.stringify(cuerpo ?? {});
+    try {
+      const usuario = JSON.parse(localStorage.getItem("usuario"));
+      if (usuario?.csrf_token) opciones.headers["X-CSRF-Token"] = usuario.csrf_token;
+    } catch {
+      // El usuario aun no ha iniciado sesion.
+    }
   }
   const respuesta = await fetch(`/api${ruta}`, opciones);
   const datos = await respuesta.json().catch(() => ({}));
