@@ -62,6 +62,8 @@ docker compose up --build
 #    Correos:      http://localhost:8025
 ```
 
+`AGENT_ALLOWED_MODELS` limita los modelos que se pueden publicar. La lista inicial contiene solo modelos simulados; si configura un proveedor real, defina explícitamente los modelos aprobados y revise sus precios. Las cookies de sesión usan `Secure` de forma predeterminada; consérvelo activado en despliegues HTTPS.
+
 El servicio `seed` crea una cuenta MySQL de aplicacion con permisos DML, rota la clave root del volumen y actualiza las contrasenas de las cuentas de demostracion desde `.env`. En un volumen existente, tras confirmar que `seed` finalizo correctamente, ejecute `python scripts/finalizar_rotacion.py` y despues `docker compose up -d` para retirar de `.env` la clave bootstrap anterior.
 
 Las claves API se muestran una sola vez en la sesion autenticada; no se envian por correo. El mensaje de aprobacion indica al usuario que las genere desde su panel.

@@ -42,6 +42,8 @@ def publicar_agente():
     endpoint = str(d.get("endpoint_prueba", "")).strip()
     if not nombre or len(nombre) > 120 or not descripcion or not categoria or not modelo or not endpoint.startswith("https://"):
         abort(400, description="Complete los campos y use un endpoint HTTPS.")
+    if modelo not in current_app.config["AGENT_ALLOWED_MODELS"]:
+        abort(400, description="El modelo no está permitido por la configuración del servidor.")
     aid = ejecutar("INSERT INTO agentes(desarrollador_id,nombre,descripcion,precio,categoria,endpoint_prueba,modelo) VALUES(%s,%s,%s,%s,%s,%s,%s)",
                    (session["id_cuenta"], nombre, descripcion, _precio(d.get("precio")), categoria, endpoint, modelo))
     confirmar()
@@ -60,6 +62,16 @@ def decidir_agente(aid):
     d = request.get_json(silent=True) or {}
     if d.get("decision") not in ("aprobar", "rechazar"):
         abort(400, description="Decision invalida.")
+    if d["decision"] == "aprobar":
+        agente = consultar(
+            "SELECT modelo FROM agentes WHERE id=%s AND estado='pendiente'",
+            (aid,),
+            uno=True,
+        )
+        if not agente:
+            abort(404, description="Agente pendiente inexistente.")
+        if agente["modelo"] not in current_app.config["AGENT_ALLOWED_MODELS"]:
+            abort(400, description="El modelo del agente no está permitido por la configuración del servidor.")
     cursor = conexion().cursor()
     try:
         cursor.execute("UPDATE agentes SET estado=%s,revisado_por=%s,revisado_en=NOW(),motivo_rechazo=%s WHERE id=%s AND estado='pendiente'",
@@ -79,6 +91,8 @@ def _invocar(cuenta_id, aid, prompt):
     agente = consultar("SELECT id,nombre,precio,modelo FROM agentes WHERE id=%s AND estado='aprobado'", (aid,), uno=True)
     if not agente:
         abort(404, description="Agente no disponible.")
+    if agente["modelo"] not in current_app.config["AGENT_ALLOWED_MODELS"]:
+        abort(409, description="El modelo del agente ya no está permitido por la configuración del servidor.")
     costo = Decimal(str(agente["precio"]))
     cuenta = consultar("SELECT saldo FROM cuentas WHERE id=%s AND estado='activo' FOR UPDATE", (cuenta_id,), uno=True)
     if not cuenta:

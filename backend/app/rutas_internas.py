@@ -150,12 +150,26 @@ def aprobar_automaticamente(id_cuenta):
 @bp.post("/despachar")
 def despachar_programaciones():
     """Despacha en forma atomica tareas vencidas o condicionadas por saldo."""
-    tareas = consultar("SELECT id,cuenta_id,agente_id,prompt,tipo,intervalo_segundos FROM programaciones WHERE activa=TRUE AND ((tipo='intervalo' AND proxima_ejecucion<=NOW()) OR (tipo='saldo' AND EXISTS(SELECT 1 FROM cuentas c WHERE c.id=programaciones.cuenta_id AND c.saldo>=programaciones.umbral_saldo)) OR (tipo='saldo' AND proxima_ejecucion IS NULL)) ORDER BY id LIMIT 20")
+    tareas = consultar(
+        "SELECT id,cuenta_id,agente_id,prompt,tipo,intervalo_segundos "
+        "FROM programaciones WHERE activa=TRUE AND "
+        "((tipo='intervalo' AND proxima_ejecucion<=NOW()) OR "
+        "(tipo='saldo' AND EXISTS(SELECT 1 FROM cuentas c "
+        "WHERE c.id=programaciones.cuenta_id "
+        "AND c.saldo>=programaciones.umbral_saldo))) ORDER BY id LIMIT 20"
+    )
     hechas = 0
     for t in tareas:
         try:
             if t["tipo"] == "saldo":
-                afectadas = ejecutar_filas("UPDATE programaciones SET activa=FALSE,proxima_ejecucion=NOW() WHERE id=%s AND activa=TRUE AND proxima_ejecucion IS NULL", (t["id"],))
+                afectadas = ejecutar_filas(
+                    "UPDATE programaciones SET activa=FALSE,proxima_ejecucion=NOW() "
+                    "WHERE id=%s AND activa=TRUE AND proxima_ejecucion IS NULL "
+                    "AND EXISTS(SELECT 1 FROM cuentas c "
+                    "WHERE c.id=programaciones.cuenta_id "
+                    "AND c.saldo>=programaciones.umbral_saldo)",
+                    (t["id"],),
+                )
             else:
                 afectadas = ejecutar_filas("UPDATE programaciones SET proxima_ejecucion=DATE_ADD(NOW(),INTERVAL %s SECOND) WHERE id=%s AND activa=TRUE AND proxima_ejecucion<=NOW()", (t["intervalo_segundos"], t["id"]))
             if afectadas == 0:

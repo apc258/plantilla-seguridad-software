@@ -70,12 +70,25 @@ def cargar_configuracion() -> dict:
     db_password = os.environ.get("DB_PASSWORD", "")
     if db_user.lower() in {"root", "admin", "mysql"} or len(db_password) < 32:
         raise RuntimeError("Configure DB_USER no privilegiado y DB_PASSWORD aleatorio de al menos 32 caracteres.")
+    modelos_permitidos = tuple(
+        modelo.strip()
+        for modelo in os.environ.get(
+            "AGENT_ALLOWED_MODELS",
+            "simulado/eco-1,simulado/resumen-1,simulado/lento-1",
+        ).split(",")
+        if modelo.strip()
+    )
+    if not modelos_permitidos or any(
+        len(modelo) > 200 or any(caracter.isspace() for caracter in modelo)
+        for modelo in modelos_permitidos
+    ):
+        raise RuntimeError("AGENT_ALLOWED_MODELS debe ser una lista válida de modelos permitidos.")
     return {
         "SECRET_KEY": secret_key,
         "SESSION_COOKIE_NAME": "sesion",
         # El frontend revisa la cookie para saber si hay una sesión abierta.
         "SESSION_COOKIE_HTTPONLY": True,
-        "SESSION_COOKIE_SECURE": os.environ.get("SESSION_COOKIE_SECURE", "0").lower() in ("1", "true", "yes"),
+        "SESSION_COOKIE_SECURE": os.environ.get("SESSION_COOKIE_SECURE", "1").lower() in ("1", "true", "yes"),
         "SESSION_COOKIE_SAMESITE": "Lax",
         "PERMANENT_SESSION_LIFETIME": timedelta(hours=12),
         "MAX_CONTENT_LENGTH": 128 * 1024,
@@ -88,4 +101,5 @@ def cargar_configuracion() -> dict:
         "MAIL_FROM": os.environ.get("MAIL_FROM", f"no-responder@{caso['clave']}.test"),
         "EXTERNAL_API_BASE_URL": url_externa.rstrip("/"),
         "EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),
+        "AGENT_ALLOWED_MODELS": modelos_permitidos,
     }

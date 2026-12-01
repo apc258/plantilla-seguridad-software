@@ -46,6 +46,7 @@ class TestReferidos(unittest.TestCase):
 
         sql = consulta.call_args.args[0]
         self.assertIn("estado = 'activo'", sql)
+        self.assertIn("referido_por IS NULL", sql)
 
     def test_asegurar_codigo_cuenta_inexistente(self):
         """Debe rechazar identificadores que no existen."""
@@ -63,6 +64,7 @@ class TestReferidos(unittest.TestCase):
 
         cursor = MagicMock()
         cursor.rowcount = 1
+        cursor.fetchone.side_effect = [(6,), (0,)]
 
         conexion = MagicMock()
         conexion.return_value.cursor.return_value = cursor
@@ -71,9 +73,9 @@ class TestReferidos(unittest.TestCase):
             resultado = referidos.acreditar_referido(6, 9)
 
         self.assertTrue(resultado)
-        self.assertEqual(cursor.execute.call_count, 2)
+        self.assertEqual(cursor.execute.call_count, 4)
 
-        parametros_insert = cursor.execute.call_args_list[0].args[1]
+        parametros_insert = cursor.execute.call_args_list[2].args[1]
 
         self.assertEqual(parametros_insert[0], 6)
         self.assertEqual(parametros_insert[1], "bonificacion_referido")
@@ -81,16 +83,28 @@ class TestReferidos(unittest.TestCase):
         self.assertEqual(parametros_insert[3], 9)
         self.assertEqual(parametros_insert[4], "referido-aprobado:9")
 
-        parametros_update = cursor.execute.call_args_list[1].args[1]
+        parametros_update = cursor.execute.call_args_list[3].args[1]
 
         self.assertEqual(parametros_update, (5.00, 6))
         cursor.close.assert_called_once()
 
-    def test_no_acreditar_dos_veces(self):
-        """Si el movimiento ya existe, no debe actualizar el saldo."""
-
+    def test_limitar_recompensas_por_referidor(self):
         cursor = MagicMock()
-        cursor.rowcount = 0
+        cursor.fetchone.side_effect = [(6,), (referidos.MAX_REFERIDOS_RECOMPENSADOS,)]
+
+        conexion = MagicMock()
+        conexion.return_value.cursor.return_value = cursor
+
+        with patch.object(referidos, "conexion", conexion):
+            resultado = referidos.acreditar_referido(6, 9)
+
+        self.assertFalse(resultado)
+        self.assertEqual(cursor.execute.call_count, 2)
+        cursor.close.assert_called_once()
+
+    def test_no_permitir_cadenas_de_referidos(self):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = None
 
         conexion = MagicMock()
         conexion.return_value.cursor.return_value = cursor
@@ -100,6 +114,23 @@ class TestReferidos(unittest.TestCase):
 
         self.assertFalse(resultado)
         cursor.execute.assert_called_once()
+        cursor.close.assert_called_once()
+
+    def test_no_acreditar_dos_veces(self):
+        """Si el movimiento ya existe, no debe actualizar el saldo."""
+
+        cursor = MagicMock()
+        cursor.rowcount = 0
+        cursor.fetchone.side_effect = [(6,), (0,)]
+
+        conexion = MagicMock()
+        conexion.return_value.cursor.return_value = cursor
+
+        with patch.object(referidos, "conexion", conexion):
+            resultado = referidos.acreditar_referido(6, 9)
+
+        self.assertFalse(resultado)
+        self.assertEqual(cursor.execute.call_count, 3)
         cursor.close.assert_called_once()
 
     def test_rechazar_autorreferido(self):

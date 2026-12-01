@@ -6,6 +6,7 @@ from .db import conexion, consultar, ejecutar
 
 
 CREDITO_REFERIDO = 5.00
+MAX_REFERIDOS_RECOMPENSADOS = 5
 
 
 def generar_codigo():
@@ -68,6 +69,7 @@ def buscar_referidor(codigo):
         FROM cuentas
         WHERE codigo_referido = %s
           AND estado = 'activo'
+          AND referido_por IS NULL
         """,
         (codigo.strip(),),
         uno=True,
@@ -90,6 +92,24 @@ def acreditar_referido(id_referidor, id_referido):
     cursor = conexion().cursor()
 
     try:
+        cursor.execute(
+            "SELECT id FROM cuentas WHERE id = %s AND referido_por IS NULL FOR UPDATE",
+            (id_referidor,),
+        )
+        if not cursor.fetchone():
+            return False
+
+        cursor.execute(
+            """
+            SELECT COUNT(*)
+            FROM movimientos_credito
+            WHERE cuenta_id = %s AND tipo = 'bonificacion_referido'
+            """,
+            (id_referidor,),
+        )
+        if cursor.fetchone()[0] >= MAX_REFERIDOS_RECOMPENSADOS:
+            return False
+
         cursor.execute(
             """
             INSERT IGNORE INTO movimientos_credito

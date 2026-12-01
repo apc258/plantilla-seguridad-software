@@ -6,12 +6,12 @@
 
 ## Datos del grupo
 
-- **Grupo:** Pendiente de diligenciar.
-- **Integrantes:** Pendiente de completar.
-- **Caso:** marketplace.
+- **Grupo:** LUIHER.
+- **Integrantes:** Luis Eduardo Gonzales y Hermes Alexander Patichoy Calpa.
+- **Caso:** `marketplace`.
 - **Proyecto:** AI Agent Marketplace.
-- **Versión entregada:** Rama Luis.
-- **Fecha:** 2026-11-29.
+- **Rama de trabajo:** Desarrollo.
+- **Fecha de actualización:** 2026-11-30.
 
 ## Cómo levantar la aplicación
 
@@ -20,6 +20,10 @@ Seguir las instrucciones establecidas en GUIA_AUDITOR.md.
 Desde la raíz del proyecto ejecutar:
 
     docker compose up -d --build
+
+Después ejecutar:
+
+    docker compose ps
 
 Verificar el estado de los servicios:
 
@@ -44,15 +48,16 @@ Las credenciales de las cuentas semilla se configuran mediante las variables SEE
 
 Las cuentas registradas manualmente utilizan la contraseña definida durante su registro.
 
-| Rol | Correo | Datos asociados |
-|---|---|---|
-| admin | Valor de ADMIN_EMAIL | Administración de cuentas |
-| desarrollador | desarrollador.prueba01@example.test | Referidor principal |
-| desarrollador | desarrollador.prueba02@example.test | Cuenta de prueba |
-| desarrollador | dev3-referidos@marketplace.test | Referido aprobado manualmente |
-| desarrollador | robot.prueba01@marketplace.test | Referido aprobado automáticamente |
-| empresa | Pendiente de confirmar | Cuenta de prueba |
-| empresa | Pendiente de confirmar | Cuenta de prueba |
+| Rol | Correo | Uso |
+|---|---|---|---|
+| Administrador | `admin@plantilla.test` | Aprobar/rechazar solicitudes de cuenta y agentes |
+| Administrador | `admin2@plantilla.test` | Segunda cuenta administradora semilla |
+| Desarrollador | `dev1@marketplace.test` | Publicar agentes y probar el catálogo |
+| Desarrollador | `dev2@marketplace.test` | Segundo perfil desarrollador |
+| Empresa | `empresa1@marketplace.test` | Ejecutar agentes, programar tareas y transferir saldo |
+| Empresa | `empresa2@marketplace.test` | Cuenta receptora y segundo perfil empresa |
+
+Las cuentas Administrador usan `ADMIN_PASSWORD`; y las cuentas de desarrollador/empresa usan `SEED_PASSWORD` como contraseña predeterminada.
 
 No se incluyen contraseñas, tokens internos ni claves API secretas en esta documentación.
 
