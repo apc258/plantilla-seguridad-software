@@ -186,6 +186,6 @@ Ejecutar desde la raíz del proyecto:
 
 ## Control de versiones
 
-Los cambios se desarrollan en la rama Luis, conservando la rama main como referencia del proyecto.
+Los cambios se desarrollan en la rama Desarrollo, conservando la rama main como referencia del proyecto.
 
 Cada módulo contará con su respectivo respaldo en GitHub, evidencias de funcionamiento y documentación técnica.
