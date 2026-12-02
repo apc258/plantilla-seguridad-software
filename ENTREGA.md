@@ -49,7 +49,7 @@ Las credenciales de las cuentas semilla se configuran mediante las variables SEE
 Las cuentas registradas manualmente utilizan la contraseña definida durante su registro.
 
 | Rol | Correo | Uso |
-|---|---|---|---|
+|---|---|---|
 | Administrador | `admin@plantilla.test` | Aprobar/rechazar solicitudes de cuenta y agentes |
 | Administrador | `admin2@plantilla.test` | Segunda cuenta administradora semilla |
 | Desarrollador | `dev1@marketplace.test` | Publicar agentes y probar el catálogo |
