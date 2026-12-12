@@ -6,3 +6,5 @@ timeout = 30
 accesslog = "-"
 errorlog = "-"
 loglevel = "info"
+# No se usa gunicornc; desactivar el socket evita escrituras en el filesystem read-only.
+control_socket_disable = True

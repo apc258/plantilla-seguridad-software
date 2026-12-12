@@ -26,6 +26,7 @@ export const sesion = reactive({
   },
 
   activa() {
-    return document.cookie.includes("sesion=") && this.usuario !== null;
+    // La cookie de sesion es HttpOnly y no debe leerse desde JavaScript.
+    return this.usuario !== null;
   },
 });

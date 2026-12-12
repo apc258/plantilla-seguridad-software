@@ -23,6 +23,7 @@ Las crea el servicio `seed` con la contraseña `SEED_PASSWORD` del `.env`:
 | empresa | empresa1@marketplace.test, empresa2@marketplace.test |
 
 Si agrega roles, agregue también al menos dos cuentas por rol en `caso.json`.
+Solo las cuentas que no se registraron con un referido pueden invitar, y cada una puede recibir como máximo cinco bonificaciones. Los modelos que se pueden publicar se controlan en el servidor mediante `AGENT_ALLOWED_MODELS`; antes de permitir un modelo externo, revise sus costos y límites de uso.
 
 ## API externa simulada
 

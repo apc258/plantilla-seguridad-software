@@ -5,6 +5,8 @@ import IngresarView from "@/views/IngresarView.vue";
 import RegistroView from "@/views/RegistroView.vue";
 import PanelView from "@/views/PanelView.vue";
 import DirectorioView from "@/views/DirectorioView.vue";
+import AdminView from "@/views/AdminView.vue";
+import MarketplaceView from "@/views/MarketplaceView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -13,16 +15,19 @@ const router = createRouter({
     { path: "/ingresar", name: "ingresar", component: IngresarView },
     { path: "/registro", name: "registro", component: RegistroView },
     { path: "/directorio", name: "directorio", component: DirectorioView },
+    { path: "/marketplace", name: "marketplace", component: MarketplaceView },
     { path: "/panel", name: "panel", component: PanelView, meta: { requiereSesion: true } },
-    // Ejemplo de ruta restringida por rol:
-    // { path: "/admin", component: AdminView, meta: { requiereSesion: true, roles: ["admin"] } },
+    { path: "/admin", name: "admin", component: AdminView,
+      meta: { requiereSesion: true, roles: ["admin"] } },
   ],
 });
 
 router.beforeEach((destino) => {
   if (!destino.meta.requiereSesion) return true;
   if (!sesion.activa()) return { name: "ingresar" };
-  if (destino.meta.roles && !destino.meta.roles.includes(sesion.usuario.rol)) return { name: "inicio" };
+ if (destino.meta.roles && !destino.meta.roles.includes(sesion.usuario.rol)) {
+  return { name: "panel" };
+}
   return true;
 });
 
