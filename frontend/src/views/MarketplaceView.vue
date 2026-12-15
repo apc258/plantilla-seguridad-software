@@ -4,12 +4,13 @@ import { api } from "@/api";
 import { sesion } from "@/sesion";
 const agentes=ref([]), historial=ref([]), plan=ref([]), error=ref(""), ok=ref("");
 const key=ref(""), prompt=ref(""), aid=ref(""), resultado=ref(null);
+let claveEjecucion=null;
 const form=ref({nombre:"",descripcion:"",precio:"0.10",categoria:"General",modelo:"simulado/eco-1",endpoint_prueba:"https://example.test"});
 const schedule=ref({tipo:"intervalo",intervalo_segundos:3600,umbral_saldo:10,prompt:""});
 const transfer=ref({email:"",monto:""});
 async function cargar(){try{agentes.value=(await api("/agentes")).agentes;if(sesion.usuario){historial.value=(await api("/ejecuciones")).ejecuciones;plan.value=(await api("/programaciones")).programaciones}}catch(e){error.value=e.message}}
 async function publicar(){try{await api("/agentes",{metodo:"POST",cuerpo:form.value});ok.value="Agente enviado a revision administrativa.";await cargar()}catch(e){error.value=e.message}}
-async function invocar(){try{const r=await fetch("/api/ejecuciones",{method:"POST",headers:{Authorization:`Bearer ${key.value}`,"Content-Type":"application/json"},body:JSON.stringify({agente_id:Number(aid.value),prompt:prompt.value})});const d=await r.json();if(!r.ok)throw Error(d.error||`Error ${r.status}`);resultado.value=d.ejecucion;ok.value="Ejecucion completada y debitada.";await cargar()}catch(e){error.value=e.message}}
+async function invocar(){try{claveEjecucion ||= crypto.randomUUID();const r=await fetch("/api/ejecuciones",{method:"POST",headers:{Authorization:`Bearer ${key.value}`,"Content-Type":"application/json","Idempotency-Key":claveEjecucion},body:JSON.stringify({agente_id:Number(aid.value),prompt:prompt.value})});const d=await r.json();if(!r.ok){if((r.status<500&&r.status!==409)||r.status===502)claveEjecucion=null;throw Error(d.error||`Error ${r.status}`)}claveEjecucion=null;resultado.value=d.ejecucion;ok.value="Ejecucion completada y debitada.";await cargar()}catch(e){error.value=e.message}}
 async function programar(){try{await api("/programaciones",{metodo:"POST",cuerpo:{...schedule.value,agente_id:Number(aid.value)}});ok.value="Programacion creada.";await cargar()}catch(e){error.value=e.message}}
 async function transferir(){try{await api("/transferencias",{metodo:"POST",cuerpo:transfer.value});ok.value="Transferencia realizada.";await cargar()}catch(e){error.value=e.message}}
 async function cancelar(id){try{await api(`/programaciones/${id}`,{metodo:"DELETE"});await cargar()}catch(e){error.value=e.message}}

@@ -11,7 +11,7 @@
 - **Caso:** `marketplace`.
 - **Proyecto:** AI Agent Marketplace.
 - **Rama de trabajo:** Desarrollo.
-- **Fecha de actualización:** 2026-11-30.
+- **Fecha de actualización:** 2026-12-12.
 
 ## Cómo levantar la aplicación
 
@@ -39,6 +39,9 @@ La inicialización de una base de datos nueva utiliza los scripts:
 - database/init/01-esquema-base.sql
 - database/init/02-claves-api.sql
 - database/init/03-referidos-creditos.sql
+- database/init/04-catalogo-agentes.sql
+- database/init/05-ejecuciones-programacion.sql
+- database/init/06-seguridad-marketplace.sql
 
 Para bases de datos existentes, revisar y aplicar las migraciones pendientes sin eliminar los volúmenes ni perder información.
 
@@ -84,8 +87,10 @@ No se incluyen contraseñas, tokens internos ni claves API secretas en esta docu
 - Registro de desarrolladores y empresas.
 - Validación de cuentas y roles.
 - Almacenamiento de contraseñas mediante scrypt.
-- Migración de hashes heredados al iniciar sesión.
+- Migración de hashes PBKDF2 a scrypt al iniciar sesión; hashes MD5 rechazados y requieren restablecimiento administrativo.
 - Control de acceso según el estado de la cuenta.
+- Protección de login contra formularios cruzados y bloqueo temporal por cuenta tras cinco fallos.
+- Revocación de sesión en servidor al cerrar sesión.
 
 ### Gestión de API Keys
 
@@ -132,8 +137,9 @@ Robot desarrollado en C++17 e integrado con el backend Flask mediante libcurl.
 - Fortify Source configurado en el Makefile.
 - Advertencias del compilador habilitadas.
 
-## Resultados de las pruebas
+## Resultados funcionales previos a la remediación
 
+Los siguientes resultados corresponden a recorridos de laboratorio anteriores a las correcciones descritas en `INFORME_SEGURIDAD.md`; no representan una repetición posterior al parche.
 | Prueba | Resultado |
 |---|---|
 | Registro de desarrollador | Satisfactorio |
@@ -150,11 +156,20 @@ Robot desarrollado en C++17 e integrado con el backend Flask mediante libcurl.
 | Solicitud interna sin token | HTTP 401 |
 | Solicitud interna con token incorrecto | HTTP 401 |
 | Solicitud de aprobación repetida | HTTP 409 |
-| Pruebas unitarias de API Keys | 2 de 2 satisfactorias |
-| Pruebas unitarias de referidos | 6 de 6 satisfactorias |
-| Verificaciones adicionales de autorización | 3 de 3 satisfactorias |
+| Pruebas unitarias de API Keys | 2 casos históricos; repetir tras la remediación |
+| Pruebas unitarias de referidos | La auditoría registró 1 fallo de 18 pruebas totales; repetir tras corregirlo |
+| Verificaciones adicionales de autorización | Históricas; no revalidadas tras la remediación |
 
-Total: 8 pruebas unitarias y 3 verificaciones adicionales de seguridad superadas.
+La auditoría posterior encontró discrepancias en el conteo y al menos una prueba fallida; ver el estado de validación actualizado a continuación.
+
+## Validación de la remediación (12 de diciembre de 2026)
+
+- `python -m compileall -q backend/app backend/tests`: ver resultado final en `EVIDENCIAS.md`.
+- Bandit SAST: ver resultado final en `EVIDENCIAS.md`.
+- `npm.cmd audit --json` desde `frontend`: 0 vulnerabilidades conocidas en 113 paquetes.
+- La suite backend se ejecutó con las dependencias instaladas en `.venv` y dentro de Docker: 28 pruebas aprobadas en cada entorno. No equivale a DAST ni valida todos los flujos de negocio integrados.
+- El build completo de Compose y el rebuild de backend terminaron correctamente. En ejecución, web y `/api/salud` respondieron HTTP 200; login y perfil autenticado respondieron 200, logout 200 y la reutilización de la sesión cerrada 401. La base confirmó la migración 06 y permisos DML limitados para `marketplace_app`. Una recreación tuvo un error transitorio del daemon; se inició el contenedor nuevo y la comprobación final mostró backend healthy.
+- ZAP y Trivy no generaron resultados porque las descargas de imágenes/base fallaron. `pip-audit` revisó 14 dependencias Python y no reportó vulnerabilidades. Por tanto, DAST, SCA de imágenes y los recorridos integrados de débito/reembolso y programación permanecen pendientes. El informe original registró 18 pruebas y una fallida; actualmente pasan 28.
 
 ## Reproducción de pruebas unitarias
 
@@ -180,8 +195,9 @@ Ejecutar desde la raíz del proyecto:
 - Las bonificaciones corresponden a créditos internos simulados.
 - La aprobación automática verifica criterios básicos del perfil, no la identidad real del usuario.
 - Se deben confirmar las cuentas de prueba de empresa y el segundo administrador.
-- Se deben revocar las claves antiguas que hayan sido expuestas en correos de pruebas.
+- Se deben revocar las credenciales y API keys antiguas distribuidas o expuestas en artefactos de prueba.
 - Los módulos 2 a 5 se añadieron y requieren ejecución de extremo a extremo con Docker para cerrar la validación de entrega.
+- Las migraciones de seguridad nuevas y los recorridos posteriores al parche requieren rebuild con Docker y validación de la base existente; no borrar volúmenes.
 - Consultar `EVIDENCIAS.md` para pasos de verificación y capturas sugeridas.
 
 ## Control de versiones

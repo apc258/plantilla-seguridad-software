@@ -2,12 +2,14 @@
 """Endpoints internos para el robot C++ del Marketplace."""
 
 import hmac
+import hashlib
 import re
 
 from flask import Blueprint, Response, abort, current_app, jsonify, request
 
 from . import claves_api, correo, referidos, rutas_marketplace
 from .db import confirmar, conexion, consultar, ejecutar, ejecutar_filas
+from werkzeug.exceptions import HTTPException
 
 
 bp = Blueprint("interno", __name__, url_prefix="/api/internal")
@@ -149,38 +151,103 @@ def aprobar_automaticamente(id_cuenta):
 
 @bp.post("/despachar")
 def despachar_programaciones():
-    """Despacha en forma atomica tareas vencidas o condicionadas por saldo."""
+    """Reclama tareas brevemente y conserva errores/reintentos para el usuario."""
     tareas = consultar(
-        "SELECT id,cuenta_id,agente_id,prompt,tipo,intervalo_segundos "
-        "FROM programaciones WHERE activa=TRUE AND "
-        "((tipo='intervalo' AND proxima_ejecucion<=NOW()) OR "
-        "(tipo='saldo' AND EXISTS(SELECT 1 FROM cuentas c "
-        "WHERE c.id=programaciones.cuenta_id "
-        "AND c.saldo>=programaciones.umbral_saldo))) ORDER BY id LIMIT 20"
+        """
+        SELECT p.id,p.cuenta_id,p.agente_id,p.prompt,p.tipo,p.intervalo_segundos,
+               p.proxima_ejecucion,COALESCE(c.intentos_fallidos,0) AS intentos_fallidos
+        FROM programaciones p
+        LEFT JOIN control_programacion c ON c.programacion_id=p.id
+        WHERE p.activa=TRUE
+          AND (c.lease_hasta IS NULL OR c.lease_hasta<=NOW())
+          AND (c.reintentar_en IS NULL OR c.reintentar_en<=NOW())
+          AND (
+            (p.tipo='intervalo' AND p.proxima_ejecucion<=NOW())
+            OR (p.tipo='saldo' AND EXISTS(
+                SELECT 1 FROM cuentas cuenta
+                WHERE cuenta.id=p.cuenta_id AND cuenta.saldo>=p.umbral_saldo
+            ))
+          )
+        ORDER BY p.id LIMIT 20
+        """
     )
     hechas = 0
     for t in tareas:
         try:
-            if t["tipo"] == "saldo":
-                afectadas = ejecutar_filas(
-                    "UPDATE programaciones SET activa=FALSE,proxima_ejecucion=NOW() "
-                    "WHERE id=%s AND activa=TRUE AND proxima_ejecucion IS NULL "
-                    "AND EXISTS(SELECT 1 FROM cuentas c "
-                    "WHERE c.id=programaciones.cuenta_id "
-                    "AND c.saldo>=programaciones.umbral_saldo)",
-                    (t["id"],),
-                )
-            else:
-                afectadas = ejecutar_filas("UPDATE programaciones SET proxima_ejecucion=DATE_ADD(NOW(),INTERVAL %s SECOND) WHERE id=%s AND activa=TRUE AND proxima_ejecucion<=NOW()", (t["intervalo_segundos"], t["id"]))
+            ejecutar("INSERT IGNORE INTO control_programacion(programacion_id) VALUES(%s)", (t["id"],))
+            afectadas = ejecutar_filas(
+                "UPDATE control_programacion SET lease_hasta=DATE_ADD(NOW(),INTERVAL 5 MINUTE) "
+                "WHERE programacion_id=%s AND (lease_hasta IS NULL OR lease_hasta<=NOW()) "
+                "AND (reintentar_en IS NULL OR reintentar_en<=NOW())",
+                (t["id"],),
+            )
             if afectadas == 0:
                 conexion().rollback()
                 continue
             confirmar()
+            estado = consultar(
+                "SELECT intentos_fallidos FROM control_programacion WHERE programacion_id=%s",
+                (t["id"],),
+                uno=True,
+            )
+            ocurrencia = t["proxima_ejecucion"].isoformat() if t["proxima_ejecucion"] else "saldo"
+            hash_ocurrencia = hashlib.sha256(
+                f"{ocurrencia}:{estado['intentos_fallidos']}".encode("utf-8")
+            ).hexdigest()[:24]
             try:
-                rutas_marketplace._invocar(t["cuenta_id"], t["agente_id"], t["prompt"])
+                rutas_marketplace._invocar(
+                    t["cuenta_id"],
+                    t["agente_id"],
+                    t["prompt"],
+                    f"p{t['id']}-{hash_ocurrencia}",
+                )
+                if t["tipo"] == "saldo":
+                    ejecutar("UPDATE programaciones SET activa=FALSE WHERE id=%s", (t["id"],))
+                else:
+                    ejecutar(
+                        "UPDATE programaciones SET proxima_ejecucion="
+                        "DATE_ADD(NOW(),INTERVAL %s SECOND) WHERE id=%s",
+                        (t["intervalo_segundos"], t["id"]),
+                    )
+                ejecutar(
+                    "UPDATE control_programacion SET lease_hasta=NULL,reintentar_en=NULL,"
+                    "intentos_fallidos=0,ultimo_error=NULL,ultima_ejecucion=NOW() "
+                    "WHERE programacion_id=%s",
+                    (t["id"],),
+                )
+                confirmar()
                 hechas += 1
-            except Exception:
-                current_app.logger.exception("Fallo despacho de programacion %s", t["id"])
+            except Exception as error:
+                conexion().rollback()
+                intentos = estado["intentos_fallidos"] + 1
+                reintentos_minutos = (1, 5, 15, 30)
+                mensaje = (
+                    str(error.description)
+                    if isinstance(error, HTTPException) and error.description
+                    else "Error interno al ejecutar la programacion."
+                )[:500]
+                if intentos >= 5:
+                    ejecutar("UPDATE programaciones SET activa=FALSE WHERE id=%s", (t["id"],))
+                    ejecutar(
+                        "UPDATE control_programacion SET lease_hasta=NULL,reintentar_en=NULL,"
+                        "intentos_fallidos=%s,ultimo_error=%s WHERE programacion_id=%s",
+                        (intentos, mensaje, t["id"]),
+                    )
+                else:
+                    demora = reintentos_minutos[intentos - 1]
+                    ejecutar(
+                        "UPDATE control_programacion SET lease_hasta=NULL,"
+                        "reintentar_en=DATE_ADD(NOW(),INTERVAL %s MINUTE),"
+                        "intentos_fallidos=%s,ultimo_error=%s WHERE programacion_id=%s",
+                        (demora, intentos, mensaje, t["id"]),
+                    )
+                confirmar()
+                current_app.logger.warning(
+                    "Fallo en programacion %s (intento %s): %s",
+                    t["id"],
+                    intentos,
+                    mensaje,
+                )
         except Exception:
             conexion().rollback()
             current_app.logger.exception("Fallo al reclamar programacion %s", t["id"])

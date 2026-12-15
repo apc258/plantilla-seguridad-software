@@ -20,19 +20,21 @@ Descomprima en una carpeta nueva y, desde la raíz del proyecto:
 
 ```bash
 cp .env.example .env              # Windows PowerShell: Copy-Item .env.example .env
+python scripts/generar_secretos.py
 ```
 
-Verifique que `CASO` en `.env` coincida con el caso del `ENTREGA.md` del grupo. Las credenciales del administrador y de las cuentas de prueba están en `.env`, y los correos de las cuentas de prueba en el `ENTREGA.md` del grupo.
+El archivo de ejemplo contiene marcadores, no credenciales utilizables. Ejecute el generador antes de iniciar Docker; crea secretos aleatorios en `.env` sin mostrarlos. No publique ni comparta ese archivo. En HTTP local, `SESSION_COOKIE_SECURE=0` para que el navegador envíe la cookie; en un despliegue HTTPS, configúrela explícitamente como `1`. Verifique que `CASO` en `.env` coincida con el caso del `ENTREGA.md` del grupo. Las contraseñas nuevas de las cuentas semilla quedan en `.env`; los correos de prueba están en el `ENTREGA.md`.
 
 ## 3. Levantar la aplicación
 
-```bash
-docker compose up --build
+```powershell
+docker compose up --build -d
+docker compose ps -a
 ```
 
 La primera vez tarda varios minutos porque descarga imágenes y librerías. Cuando termine:
 
-- Aplicación: http://localhost:8080
+- Aplicación: http://localhost:8088
 - Correos que envía la aplicación: http://localhost:8025
 
 Si el grupo indicó pasos adicionales en `ENTREGA.md`, sígalos.
@@ -61,6 +63,7 @@ Esto borra la base de datos y vuelve a crear las cuentas de prueba.
 | Síntoma | Qué revisar |
 |---|---|
 | `env file ... not found` | No creó el `.env`. |
-| Un puerto está ocupado (8080, 8025 o 3306) | Cambie el puerto de la izquierda en la sección `ports` del servicio en `docker-compose.yml`. |
+| No carga `http://localhost:8088` | Compruebe `docker compose ps -a`; `web` debe estar `Up` y `backend` healthy. Si no están activos, revise `docker compose logs --tail=100 web backend seed db` y vuelva a iniciar con `docker compose up --build -d`. |
+| Un puerto está ocupado (8088, 8025 o 3306) | Identifique el proceso que lo usa o cambie el puerto de la izquierda en la sección `ports` del servicio en `docker-compose.yml`. |
 | `seed` o `backend` no arrancan | `docker compose logs seed` y `docker compose logs backend`. Si el error está en el código del grupo, regístrelo y avise al docente. |
 | La aplicación no arranca en absoluto | Avise al docente con el log. Que una entrega no arranque también es un hallazgo. |

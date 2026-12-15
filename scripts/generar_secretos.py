@@ -36,7 +36,10 @@ def main() -> int:
         values["MYSQL_ROOT_PASSWORD"] = random_secret()
     values.setdefault("APP_DB_USER", "marketplace_app")
     values.setdefault("SESSION_COOKIE_SECURE", "0")
-    values.setdefault("CORS_ALLOWED_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")
+    values.setdefault(
+        "CORS_ALLOWED_ORIGINS",
+        "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8088,http://localhost:8088",
+    )
     for key in ROTATE:
         if key == "ADMIN2_PASSWORD" and not values.get("ADMIN2_EMAIL"):
             continue

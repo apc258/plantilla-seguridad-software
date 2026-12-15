@@ -1,4 +1,6 @@
 """Utilidades de autenticación y autorización."""
+import hashlib
+import hmac
 from functools import wraps
 
 from flask import abort, session
@@ -7,14 +9,27 @@ from .db import consultar
 
 
 def usuario_actual():
-    if "id_cuenta" not in session:
+    cuenta_id = session.get("id_cuenta")
+    sid = session.get("sid")
+    if not cuenta_id or not sid:
+        session.clear()
         return None
     cuenta = consultar(
-        "SELECT id,nombre,email,rol,estado FROM cuentas WHERE id=%s",
-        (session["id_cuenta"],),
+        """
+        SELECT c.id,c.nombre,c.email,c.rol,c.estado,s.hash_sesion
+        FROM cuentas c
+        JOIN sesiones_app s ON s.cuenta_id=c.id AND s.expira_en>NOW()
+        WHERE c.id=%s
+        """,
+        (cuenta_id,),
         uno=True,
     )
-    if not cuenta or cuenta["estado"] != "activo":
+    hash_sesion = hashlib.sha256(sid.encode("utf-8")).hexdigest()
+    if (
+        not cuenta
+        or cuenta["estado"] != "activo"
+        or not hmac.compare_digest(cuenta["hash_sesion"], hash_sesion)
+    ):
         session.clear()
         return None
     session["nombre"] = cuenta["nombre"]

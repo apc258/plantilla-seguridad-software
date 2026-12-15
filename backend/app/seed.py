@@ -97,6 +97,7 @@ def crear_cuenta(cursor, nombre: str, email: str, password: str, rol: str) -> bo
                 "UPDATE cuentas SET password_hash = %s WHERE id = %s",
                 (generate_password_hash(password, method="scrypt"), existente[0]),
             )
+            cursor.execute("DELETE FROM sesiones_app WHERE cuenta_id = %s", (existente[0],))
         return False
     cursor.execute(
         "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, 'activo')",
@@ -108,11 +109,15 @@ def crear_cuenta(cursor, nombre: str, email: str, password: str, rol: str) -> bo
 def aplicar_migraciones_marketplace(cursor) -> None:
     """Asegura las tablas del Marketplace también en volúmenes ya existentes.
 
-    Las migraciones 04 y 05 contienen CREATE TABLE IF NOT EXISTS, por lo que
+    Las migraciones 04, 05 y 06 contienen CREATE TABLE IF NOT EXISTS, por lo que
     pueden repetirse sin tocar las filas de cuentas ni los saldos existentes.
     """
     carpeta = Path(__file__).resolve().parents[2] / "database" / "init"
-    for nombre in ("04-catalogo-agentes.sql", "05-ejecuciones-programacion.sql"):
+    for nombre in (
+        "04-catalogo-agentes.sql",
+        "05-ejecuciones-programacion.sql",
+        "06-seguridad-marketplace.sql",
+    ):
         ruta = carpeta / nombre
         if not ruta.is_file():
             raise FileNotFoundError(f"Falta la migracion requerida: {ruta}")

@@ -34,8 +34,10 @@ def parametros_db_seed() -> dict:
     parametros = parametros_db()
     parametros["user"] = "root"
     parametros["password"] = os.environ.get("MYSQL_ROOT_PASSWORD", "")
-    if not parametros["password"]:
-        raise RuntimeError("MYSQL_ROOT_PASSWORD es obligatorio para inicializar la base.")
+    if len(parametros["password"]) < 32 or re.search(
+        r"(change.?me|replace|example|plantilla|password)", parametros["password"], re.I
+    ):
+        raise RuntimeError("MYSQL_ROOT_PASSWORD debe ser un secreto aleatorio de al menos 32 caracteres.")
     return parametros
 
 
@@ -62,13 +64,17 @@ def cargar_configuracion() -> dict:
         origen.strip().rstrip("/")
         for origen in os.environ.get(
             "CORS_ALLOWED_ORIGINS",
-            "http://127.0.0.1:5173,http://localhost:5173",
+                "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8088,http://localhost:8088",
         ).split(",")
         if origen.strip()
     )
     db_user = os.environ.get("DB_USER", "marketplace_app")
     db_password = os.environ.get("DB_PASSWORD", "")
-    if db_user.lower() in {"root", "admin", "mysql"} or len(db_password) < 32:
+    if (
+        db_user.lower() in {"root", "admin", "mysql"}
+        or len(db_password) < 32
+        or re.search(r"(change.?me|replace|example|plantilla|password)", db_password, re.I)
+    ):
         raise RuntimeError("Configure DB_USER no privilegiado y DB_PASSWORD aleatorio de al menos 32 caracteres.")
     modelos_permitidos = tuple(
         modelo.strip()
@@ -88,7 +94,7 @@ def cargar_configuracion() -> dict:
         "SESSION_COOKIE_NAME": "sesion",
         # El frontend revisa la cookie para saber si hay una sesión abierta.
         "SESSION_COOKIE_HTTPONLY": True,
-        "SESSION_COOKIE_SECURE": os.environ.get("SESSION_COOKIE_SECURE", "1").lower() in ("1", "true", "yes"),
+        "SESSION_COOKIE_SECURE": os.environ.get("SESSION_COOKIE_SECURE", "0").lower() in ("1", "true", "yes"),
         "SESSION_COOKIE_SAMESITE": "Lax",
         "PERMANENT_SESSION_LIFETIME": timedelta(hours=12),
         "MAX_CONTENT_LENGTH": 128 * 1024,

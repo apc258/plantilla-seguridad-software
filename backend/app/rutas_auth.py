@@ -1,6 +1,5 @@
 """Registro, inicio y cierre de sesión."""
 import hashlib
-import hmac
 import re
 import secrets
 
@@ -25,15 +24,17 @@ def hash_password(password: str) -> str:
 def password_valida(hash_guardado: str, password: str) -> bool:
     if hash_guardado.startswith(("scrypt:", "pbkdf2:")):
         return check_password_hash(hash_guardado, password)
-    # Compatibilidad SOLO con los registros MD5 ya existentes en la plantilla.
-    return hmac.compare_digest(hash_guardado, hashlib.md5(password.encode()).hexdigest())
+    return False
 
 
 def _datos() -> dict:
     return request.get_json(silent=True) or request.form.to_dict()
 
+
 @bp.post("/registro")
 def registro():
+    if not request.is_json:
+        abort(415, description="Use una solicitud JSON.")
     datos = _datos()
 
     nombre = str(datos.get("nombre", "")).strip()
@@ -122,6 +123,8 @@ def registro():
 
 @bp.post("/ingresar")
 def ingresar():
+    if not request.is_json:
+        abort(415, description="Use una solicitud JSON.")
     datos = _datos()
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
@@ -129,21 +132,67 @@ def ingresar():
         return jsonify(error="Correo o contrasena incorrectos."), 401
 
     cuenta = consultar(
-        "SELECT id, nombre, email, password_hash, rol, estado FROM cuentas WHERE email = %s",
+        "SELECT id, nombre, email, password_hash, rol, estado FROM cuentas WHERE email = %s FOR UPDATE",
         (email,), uno=True,
     )
-    if not cuenta or not password_valida(cuenta["password_hash"], password):
+    if not cuenta:
+        conexion().rollback()
         return jsonify(error="Correo o contraseña incorrectos."), 401
+
+    intento = consultar(
+        "SELECT bloqueado_hasta > NOW() AS bloqueada FROM intentos_ingreso WHERE cuenta_id=%s FOR UPDATE",
+        (cuenta["id"],),
+        uno=True,
+    )
+    if intento and intento["bloqueada"]:
+        conexion().rollback()
+        return jsonify(error="Correo o contraseña incorrectos."), 401
+
+    if not password_valida(cuenta["password_hash"], password):
+        ejecutar(
+            """
+            INSERT INTO intentos_ingreso(cuenta_id,intentos,ventana_inicio)
+            VALUES(%s,1,NOW())
+            ON DUPLICATE KEY UPDATE
+                intentos=IF(ventana_inicio < DATE_SUB(NOW(), INTERVAL 15 MINUTE),1,intentos+1),
+                ventana_inicio=IF(ventana_inicio < DATE_SUB(NOW(), INTERVAL 15 MINUTE),NOW(),ventana_inicio),
+                bloqueado_hasta=NULL
+            """,
+            (cuenta["id"],),
+        )
+        ejecutar(
+            """
+            UPDATE intentos_ingreso
+            SET bloqueado_hasta=IF(intentos>=5,DATE_ADD(NOW(),INTERVAL 15 MINUTE),NULL)
+            WHERE cuenta_id=%s
+            """,
+            (cuenta["id"],),
+        )
+        confirmar()
+        return jsonify(error="Correo o contraseña incorrectos."), 401
+
     if cuenta["estado"] != "activo":
+        conexion().rollback()
         return jsonify(error=f"La cuenta está en estado '{cuenta['estado']}'."), 403
 
-    # Migra hashes heredados de MD5 al iniciar sesión con éxito.
-    if not cuenta["password_hash"].startswith(("scrypt:", "pbkdf2:")):
+    if cuenta["password_hash"].startswith("pbkdf2:"):
         ejecutar("UPDATE cuentas SET password_hash = %s WHERE id = %s", (hash_password(password), cuenta["id"]))
-        confirmar()
+    ejecutar("DELETE FROM intentos_ingreso WHERE cuenta_id=%s", (cuenta["id"],))
+    sid = secrets.token_urlsafe(32)
+    ejecutar(
+        """
+        INSERT INTO sesiones_app(cuenta_id,hash_sesion,expira_en)
+        VALUES(%s,%s,DATE_ADD(NOW(),INTERVAL 12 HOUR))
+        ON DUPLICATE KEY UPDATE hash_sesion=VALUES(hash_sesion),
+            expira_en=VALUES(expira_en)
+        """,
+        (cuenta["id"], hashlib.sha256(sid.encode("utf-8")).hexdigest()),
+    )
+    confirmar()
     session.clear()
     session.permanent = True
     csrf_token = secrets.token_urlsafe(32)
+    session["sid"] = sid
     session["csrf_token"] = csrf_token
     session["id_cuenta"] = cuenta["id"]
     session["nombre"] = cuenta["nombre"]
@@ -156,6 +205,14 @@ def ingresar():
 
 @bp.post("/salir")
 def salir():
+    sid = session.get("sid")
+    cuenta_id = session.get("id_cuenta")
+    if sid and cuenta_id:
+        ejecutar(
+            "DELETE FROM sesiones_app WHERE cuenta_id=%s AND hash_sesion=%s",
+            (cuenta_id, hashlib.sha256(sid.encode("utf-8")).hexdigest()),
+        )
+        confirmar()
     session.clear()
     return jsonify(mensaje="Sesión cerrada.")
 

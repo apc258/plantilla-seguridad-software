@@ -33,7 +33,7 @@ def create_app() -> Flask:
         if origen_limpio in app.config["CORS_ALLOWED_ORIGINS"]:
             respuesta.headers["Access-Control-Allow-Origin"] = origen_limpio
             respuesta.headers["Access-Control-Allow-Credentials"] = "true"
-            respuesta.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Internal-Token, X-CSRF-Token"
+            respuesta.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Internal-Token, X-CSRF-Token, Idempotency-Key"
             respuesta.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
         return respuesta
 
@@ -41,10 +41,20 @@ def create_app() -> Flask:
     def csrf():
         if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
             return None
-        if request.endpoint in {"auth.registro", "auth.ingresar", "marketplace.ejecutar_agente"}:
+        if request.endpoint in {"auth.registro", "marketplace.ejecutar_agente"}:
             return None
         if request.endpoint and request.endpoint.startswith("interno."):
             return None
+        if request.endpoint == "auth.ingresar":
+            origen = request.headers.get("Origin", "").rstrip("/")
+            origenes = app.config["CORS_ALLOWED_ORIGINS"]
+            origen_actual = request.host_url.rstrip("/")
+            if (
+                not request.is_json
+                or request.headers.get("Sec-Fetch-Site") == "cross-site"
+                or (origen and origen not in origenes and origen != origen_actual)
+            ):
+                return jsonify(error="Solicitud de inicio de sesión no permitida."), 403
         esperado = session.get("csrf_token")
         recibido = request.headers.get("X-CSRF-Token", "")
         if "id_cuenta" in session and (
